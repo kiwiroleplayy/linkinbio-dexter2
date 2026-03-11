@@ -94,8 +94,34 @@
 }
 
 @keyframes glow-pulse {
-  0%, 100% { box-shadow: 0 0 20px hsl(var(--glow-primary) / 0.15); }
-  50% { box-shadow: 0 0 30px hsl(var(--glow-primary) / 0.3); }
+  0%, 100% { 
+    box-shadow: 0 0 20px hsl(var(--glow-primary) / 0.15),
+                0 0 40px hsl(var(--glow-primary) / 0.1);
+    filter: brightness(1);
+  }
+  50% { 
+    box-shadow: 0 0 30px hsl(var(--glow-primary) / 0.3),
+                0 0 60px hsl(var(--glow-primary) / 0.15),
+                0 0 80px hsl(var(--glow-primary) / 0.05);
+    filter: brightness(1.1);
+  }
+}
+
+@keyframes snowfall {
+  0% { 
+    transform: translateY(-100px) translateX(0px); 
+    opacity: 0; 
+  }
+  10% { 
+    opacity: 1; 
+  }
+  90% { 
+    opacity: 1; 
+  }
+  100% { 
+    transform: translateY(calc(100vh + 100px)) translateX(50px); 
+    opacity: 0; 
+  }
 }
 
 @keyframes float {
@@ -108,11 +134,84 @@
   100% { background-position: 200% 0; }
 }
 
+@keyframes rainbow {
+  0% { color: #ff0000; filter: hue-rotate(0deg); }
+  16.66% { color: #ff8800; filter: hue-rotate(60deg); }
+  33.33% { color: #ffff00; filter: hue-rotate(120deg); }
+  50% { color: #00ff00; filter: hue-rotate(180deg); }
+  66.66% { color: #0088ff; filter: hue-rotate(240deg); }
+  83.33% { color: #8800ff; filter: hue-rotate(300deg); }
+  100% { color: #ff0000; filter: hue-rotate(360deg); }
+}
+
 .animate-float { animation: float 6s ease-in-out infinite; }
 .animate-shimmer {
   background: linear-gradient(90deg, transparent, hsl(var(--primary) / 0.1), transparent);
   background-size: 200% 100%;
   animation: shimmer 2s infinite;
+}
+.rainbow-text {
+  animation: rainbow 4s ease-in-out infinite;
+  background: linear-gradient(
+    90deg,
+    #ff0000 0%,
+    #ff8800 10%,
+    #ffff00 20%,
+    #00ff00 30%,
+    #0088ff 40%,
+    #8800ff 50%,
+    #ff0000 60%,
+    #ff8800 70%,
+    #ffff00 80%,
+    #00ff00 90%,
+    #0088ff 100%
+  );
+  background-size: 200% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.3));
+  transition: all 0.3s ease;
+}
+
+.rainbow-text:hover {
+  filter: drop-shadow(0 0 15px rgba(255, 255, 255, 0.5));
+  transform: scale(1.05);
+}
+
+.particle-glow {
+  animation: particle-float 6s ease-in-out infinite;
+}
+
+@keyframes particle-float {
+  0%, 100% { 
+    transform: translateY(0px) scale(1);
+    opacity: 0.8;
+  }
+  50% { 
+    transform: translateY(-20px) scale(1.2);
+    opacity: 1;
+  }
+}
+
+.enhanced-glow {
+  position: relative;
+}
+
+.enhanced-glow::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  background: linear-gradient(45deg, var(--primary), var(--accent), var(--primary));
+  border-radius: inherit;
+  filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  z-index: -1;
+}
+
+.enhanced-glow:hover::before {
+  opacity: 0.7;
 }
 
 /* Scrollbar */

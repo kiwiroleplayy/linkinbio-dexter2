@@ -22,6 +22,9 @@ interface CustomizationData {
   text_color: string;
   primary_color: string;
   background_color: string;
+  background_url?: string;
+  audio_url?: string;
+  custom_cursor_url?: string;
 }
 
 interface LinkData {
@@ -117,11 +120,92 @@ export default function PublicProfile() {
 
   // Profile found state
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4">
+    <div 
+      className="min-h-screen bg-background flex items-center justify-center p-4 relative"
+      style={{
+        backgroundColor: customization?.background_color || undefined,
+        backgroundImage: customization?.background_url ? `url(http://localhost:3001${customization.background_url})` : undefined,
+        backgroundSize: customization?.background_url ? 'cover' : 'auto',
+        backgroundPosition: customization?.background_url ? 'center' : 'top',
+        backgroundRepeat: customization?.background_url ? 'no-repeat' : 'repeat',
+        backgroundAttachment: customization?.background_url ? 'fixed' : 'scroll',
+        cursor: customization?.custom_cursor_url ? `url(http://localhost:3001${customization.custom_cursor_url}), auto` : 'auto'
+      }}
+    >
+      {/* Background effects */}
+      {customization?.background_effect && customization.background_effect !== 'none' && (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden">
+          {customization.background_effect === 'particles' && (
+            <div className="particles-container">
+              {[...Array(30)].map((_, i) => (
+                <div
+                  key={i}
+                  className="absolute w-1 h-1 bg-primary rounded-full animate-pulse"
+                  style={{
+                    left: `${Math.random() * 100}%`,
+                    top: `${Math.random() * 100}%`,
+                    animationDelay: `${Math.random() * 5}s`,
+                    animationDuration: `${3 + Math.random() * 4}s`,
+                    boxShadow: '0 0 6px rgba(59, 130, 246, 0.6)',
+                    filter: 'blur(0.5px)'
+                  }}
+                />
+              ))}
+            </div>
+          )}
+          {customization.background_effect === 'rain' && (
+            <div className="rain-container">
+              {[...Array(25)].map((_, i) => (
+                <div
+                  key={i}
+                  className="absolute w-px h-6 bg-gradient-to-b from-blue-400/60 to-transparent animate-bounce"
+                  style={{
+                    left: `${Math.random() * 100}%`,
+                    top: `${Math.random() * 100}%`,
+                    animationDelay: `${Math.random() * 3}s`,
+                    animationDuration: `${1.5 + Math.random() * 1}s`,
+                    filter: 'blur(0.5px)'
+                  }}
+                />
+              ))}
+            </div>
+          )}
+          {customization.background_effect === 'snow' && (
+            <div className="snow-container">
+              {[...Array(35)].map((_, i) => (
+                <div
+                  key={i}
+                  className="absolute w-2 h-2 bg-white rounded-full opacity-80"
+                  style={{
+                    left: `${Math.random() * 100}%`,
+                    top: `${Math.random() * 100}%`,
+                    animationDelay: `${Math.random() * 5}s`,
+                    animationDuration: `${5 + Math.random() * 5}s`,
+                    animation: `snowfall ${5 + Math.random() * 5}s linear infinite`,
+                    boxShadow: '0 0 8px rgba(255, 255, 255, 0.8)',
+                    filter: 'blur(0.3px)'
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Audio player */}
+      {customization?.audio_url && (
+        <audio
+          src={`http://localhost:3001${customization.audio_url}`}
+          autoPlay
+          loop
+          className="hidden"
+        />
+      )}
+
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="w-full max-w-sm"
+        className="w-full max-w-sm relative z-10"
       >
         <div className="glass rounded-2xl p-8 text-center relative overflow-hidden bg-card/50 backdrop-blur-md border border-border/20">
           {/* Subtle glow effect */}
@@ -134,7 +218,7 @@ export default function PublicProfile() {
               className="w-32 h-32 rounded-full bg-gradient-to-br from-primary to-accent mx-auto mb-6 flex items-center justify-center text-3xl font-bold text-primary-foreground ring-4 ring-border/30 overflow-hidden shadow-2xl"
             >
               {profile.avatar_url ? (
-                <img src={profile.avatar_url} alt="" className="w-full h-full object-cover" />
+                <img src={`http://localhost:3001${profile.avatar_url}`} alt="" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/50 to-accent/50">
                   <span className="text-4xl font-bold">
@@ -146,14 +230,15 @@ export default function PublicProfile() {
 
             <h1
               className={`text-3xl font-bold mb-3 ${
-                customization?.username_effect === "glow" ? "animate-glow" :
-                customization?.username_effect === "pulse" ? "animate-pulse" : ""
+                customization?.username_effect === "glow" ? "animate-glow enhanced-glow" :
+                customization?.username_effect === "pulse" ? "animate-pulse" :
+                customization?.username_effect === "rainbow" ? "rainbow-text" : ""
               }`}
               style={{
                 color: customization?.text_color || "#ffffff",
                 textShadow:
                   customization?.username_effect === "glow"
-                    ? "0 0 20px rgba(59, 130, 246, 0.5)"
+                    ? "0 0 20px rgba(59, 130, 246, 0.5), 0 0 40px rgba(59, 130, 246, 0.3)"
                     : "none",
               }}
             >

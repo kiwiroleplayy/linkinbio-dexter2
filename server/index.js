@@ -21,7 +21,48 @@ app.use(express.urlencoded({ extended: true }));
 const uploadDir = path.join(process.cwd(), "data", "uploads");
 fs.mkdirSync(uploadDir, { recursive: true });
 
-const upload = multer({ dest: uploadDir });
+const upload = multer({
+  dest: uploadDir,
+  limits: {
+    fileSize: 10 * 1024 * 1024, // 10MB limit
+  },
+  fileFilter: (req, file, cb) => {
+    // Accept images, audio, video, and cursor files
+    const allowedTypes = [
+      'image/jpeg',
+      'image/jpg', 
+      'image/png',
+      'image/gif',
+      'image/webp',
+      'image/svg+xml',
+      'audio/mpeg',
+      'audio/mp3',
+      'audio/wav',
+      'audio/ogg',
+      'video/mp4',
+      'video/webm',
+      'video/ogg',
+      'image/x-icon',
+      'image/vnd.microsoft.icon',
+      'image/x-win-bitmap'
+    ];
+    
+    // Also check file extension
+    const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.mp3', '.wav', '.ogg', '.mp4', '.webm', '.cur', '.ico', '.bmp'];
+    const fileExtension = path.extname(file.originalname).toLowerCase();
+    
+    if (allowedTypes.includes(file.mimetype) || allowedExtensions.includes(fileExtension)) {
+      cb(null, true);
+    } else {
+      console.log('Rejected file:', file.originalname, 'Mimetype:', file.mimetype, 'Extension:', fileExtension);
+      cb(new Error('Invalid file type. Allowed types: images, audio, video, .cur files'));
+    }
+  },
+  onError: (err, next) => {
+    console.error('Multer error:', err);
+    next(err);
+  }
+});
 
 // MySQL pool
 const pool = mysql.createPool({
@@ -605,12 +646,45 @@ app.post("/api/social-links", authenticate, async (req, res) => {
    FILE UPLOADS
 ========================= */
 
+/**
+ * Upload a file to the server.
+ * 
+ * @api {post} /api/uploads Upload a file
+ * @apiName UploadFile
+ * @apiGroup FileUploads
+ * 
+ * @apiParam {File} file The file to upload.
+ * 
+ * @apiSuccess {Object} file The uploaded file.
+ * @apiSuccess {Number} file.id The ID of the uploaded file.
+ * @apiSuccess {String} file.publicUrl The public URL of the uploaded file.
+ * @apiSuccess {String} file.filename The filename of the uploaded file.
+ * @apiSuccess {String} file.originalName The original name of the uploaded file.
+ * @apiSuccess {Number} file.size The size of the uploaded file.
+ * @apiSuccess {String} file.mimetype The MIME type of the uploaded file.
+ */
+
 app.post("/api/uploads", authenticate, upload.single("file"), async (req, res) => {
 
   try {
+    
+    console.log("Upload request received");
+    
+    if (!req.file) {
+      console.log("No file in request");
+      return res.status(400).json({ error: "No file provided" });
+    }
 
     const file = req.file;
     const userId = req.user.sub;
+    
+    console.log("File details:", {
+      originalname: file.originalname,
+      filename: file.filename,
+      mimetype: file.mimetype,
+      size: file.size,
+      path: file.path
+    });
 
     const [result] = await pool.execute(
       "INSERT INTO uploaded_files (user_id,file_name,original_name,file_size,mime_type,storage_path,public_url) VALUES (?,?,?,?,?,?,?)",
@@ -625,14 +699,34 @@ app.post("/api/uploads", authenticate, upload.single("file"), async (req, res) =
       ]
     );
 
+    console.log("File saved to database with ID:", result.insertId);
+
     res.json({
       id: result.insertId,
-      publicUrl: `/uploads/${file.filename}`
+      publicUrl: `/uploads/${file.filename}`,
+      filename: file.filename,
+      originalName: file.originalname,
+      size: file.size,
+      mimetype: file.mimetype
     });
 
   } catch (error) {
-    console.error(error);
-    res.status(500).json({ error: "Upload failed" });
+    console.error("Upload error:", error);
+    
+    // If file was uploaded but database insert failed, clean up the file
+    if (req.file && req.file.path) {
+      try {
+        fs.unlinkSync(req.file.path);
+        console.log("Cleaned up file after database error:", req.file.path);
+      } catch (cleanupError) {
+        console.error("Failed to clean up file:", cleanupError);
+      }
+    }
+    
+    res.status(500).json({ 
+      error: "Upload failed", 
+      details: error.message 
+    });
   }
 
 });

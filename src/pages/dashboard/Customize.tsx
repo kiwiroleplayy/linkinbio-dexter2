@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/contexts/AuthContext";
-import { Upload } from "lucide-react";
+import { Upload, X, Music, Image, MousePointer } from "lucide-react";
 import { toast } from "sonner";
 
 export default function Customize() {
@@ -10,11 +10,17 @@ export default function Customize() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  // local form state for fields that come from profile
+  const avatarInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const cursorInputRef = useRef<HTMLInputElement>(null);
+  const backgroundInputRef = useRef<HTMLInputElement>(null);
+
+  const [uploading, setUploading] = useState<{ [key: string]: boolean }>({});
+  const [uploadedFiles, setUploadedFiles] = useState<{ [key: string]: string }>({});
+
   const [descriptionValue, setDescriptionValue] = useState("");
   const [locationValue, setLocationValue] = useState("");
 
-  // sync local state when profile loads
   useEffect(() => {
     if (profile) {
       setDescriptionValue(profile.description || "");
@@ -23,26 +29,36 @@ export default function Customize() {
   }, [profile]);
 
   useEffect(() => {
+    setUploadedFiles({
+      avatar: profile?.avatar_url || "",
+      audio: customization.audio_url || "",
+      cursor: customization.custom_cursor_url || "",
+      background: customization.background_url || ""
+    });
+    console.log('Updated uploadedFiles:', {
+      avatar: profile?.avatar_url || "",
+      audio: customization.audio_url || "",
+      cursor: customization.custom_cursor_url || "",
+      background: customization.background_url || ""
+    });
+  }, [profile, customization]);
+
+  useEffect(() => {
     if (!user) return;
     loadCustomization();
   }, [user]);
 
   const loadCustomization = async () => {
     try {
-      if (!user) return;
-
       const token = localStorage.getItem("token");
-      console.log("Loading customization with token:", token ? "exists" : "missing");
 
       const resp = await fetch(`/api/profile-customization/${user.id}`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       if (!resp.ok) {
-        const errorText = await resp.text();
-        console.error("Failed to load customization:", resp.status, errorText);
         setCustomization({});
         return;
       }
@@ -50,7 +66,7 @@ export default function Customize() {
       const data = await resp.json();
       setCustomization(data || {});
     } catch (err) {
-      console.error("Customization load error:", err);
+      console.error(err);
       setCustomization({});
     } finally {
       setLoading(false);
@@ -64,23 +80,115 @@ export default function Customize() {
     }));
   };
 
-  const save = async () => {
-    if (!user) return;
+  const handleFileSelect = (type: string) => {
+    const refs: any = {
+      avatar: avatarInputRef,
+      audio: audioInputRef,
+      cursor: cursorInputRef,
+      background: backgroundInputRef,
+    };
 
+    refs[type]?.current?.click();
+  };
+
+  const handleFileUpload = async (type: string, file: File) => {
+    if (!file) return;
+
+    setUploading((prev) => ({ ...prev, [type]: true }));
+
+    try {
+      if (file.size > 10 * 1024 * 1024) {
+        throw new Error("Max file size 10MB");
+      }
+
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const token = localStorage.getItem("token");
+
+      const resp = await fetch("/api/uploads", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
+
+      const result = await resp.json();
+
+      if (!resp.ok) throw new Error(result.error);
+
+      const fileUrl = result.publicUrl;
+
+      if (type === "avatar") {
+        await fetch(`/api/profiles/me`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ avatar_url: fileUrl }),
+        });
+
+        refreshProfile();
+      } else {
+        const fieldMap: any = {
+          audio: "audio_url",
+          cursor: "custom_cursor_url",
+          background: "background_url",
+        };
+
+        updateField(fieldMap[type], fileUrl);
+      }
+
+      setUploadedFiles((prev) => ({ ...prev, [type]: fileUrl }));
+
+      toast.success(`${type} uploaded`);
+    } catch (err: any) {
+      toast.error(err.message);
+    } finally {
+      setUploading((prev) => ({ ...prev, [type]: false }));
+    }
+  };
+
+  const removeFile = async (type: string) => {
+    const token = localStorage.getItem("token");
+
+    try {
+      if (type === "avatar") {
+        await fetch(`/api/profiles/me`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ avatar_url: null }),
+        });
+
+        refreshProfile();
+      } else {
+        const fieldMap: any = {
+          audio: "audio_url",
+          cursor: "custom_cursor_url",
+          background: "background_url",
+        };
+
+        updateField(fieldMap[type], null);
+      }
+
+      setUploadedFiles((prev) => ({ ...prev, [type]: "" }));
+
+      toast.success(`${type} removed`);
+    } catch {
+      toast.error("Failed removing file");
+    }
+  };
+
+  const save = async () => {
     setSaving(true);
 
     try {
       const { id, created_at, updated_at, ...updates } = customization;
-      
-      console.log("Current customization state:", customization);
-      console.log("Updates to save:", updates);
-      console.log("User ID:", user.id);
-      
-      if (Object.keys(updates).length === 0) {
-        console.log("No changes to save");
-        toast.info("No changes to save");
-        return;
-      }
 
       const resp = await fetch(`/api/profile-customization/${user.id}`, {
         method: "PUT",
@@ -91,87 +199,151 @@ export default function Customize() {
         body: JSON.stringify(updates),
       });
 
-      console.log("Save response status:", resp.status);
-      
       if (!resp.ok) {
-        const errorText = await resp.text();
-        console.error("Save error:", resp.status, errorText);
-        toast.error(`Save failed: ${errorText}`);
+        const err = await resp.text();
+        toast.error(err);
       } else {
-        toast.success("Customization saved!");
+        toast.success("Customization saved");
       }
-    } catch (err) {
-      console.error("Save error:", err);
-      toast.error("Failed to save customization");
+    } catch {
+      toast.error("Save failed");
     } finally {
       setSaving(false);
     }
   };
 
-  const updateDescription = async (desc: string) => {
-    if (!user) return;
+  const updateDescription = async (value: string) => {
+    const token = localStorage.getItem("token");
 
     await fetch(`/api/profiles/me`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${localStorage.getItem("token")}`,
+        Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ description: desc }),
+      body: JSON.stringify({ description: value }),
     });
 
     refreshProfile();
   };
 
-  const updateLocation = async (loc: string) => {
-    if (!user) return;
+  const updateLocation = async (value: string) => {
+    const token = localStorage.getItem("token");
 
     await fetch(`/api/profiles/me`, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${localStorage.getItem("token")}`,
+        Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ location: loc }),
+      body: JSON.stringify({ location: value }),
     });
 
     refreshProfile();
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <div className="text-center text-sm text-muted-foreground">Not logged in</div>;
+    return <div className="p-10">Loading...</div>;
   }
 
   return (
     <div className="space-y-6 max-w-7xl">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-foreground">Assets Uploader</h1>
+
+      <div className="flex justify-between">
+        <h1 className="text-xl font-bold">Assets Uploader</h1>
 
         <button
           onClick={save}
           disabled={saving}
-          className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm hover:bg-primary/90 transition-colors disabled:opacity-50"
+          className="px-4 py-2 bg-primary rounded"
         >
           {saving ? "Saving..." : "Save All Changes"}
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-4">
-        {["Background", "Audio", "Profile Avatar", "Custom Cursor"].map((label) => (
-          <div key={label} className="glass rounded-xl p-4">
-            <p className="text-sm font-medium text-foreground mb-3">{label}</p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
 
-            <div className="h-24 rounded-lg bg-muted/50 flex items-center justify-center border border-dashed border-border hover:border-primary/50 transition-colors cursor-pointer">
-              <Upload className="w-6 h-6 text-muted-foreground" />
+        {[
+          { key: "background", label: "Background", icon: Image },
+          { key: "audio", label: "Audio", icon: Music },
+          { key: "avatar", label: "Avatar", icon: Image },
+          { key: "cursor", label: "Cursor", icon: MousePointer },
+        ].map(({ key, label, icon: Icon }) => (
+
+          <div key={key} className="p-4 border rounded-lg">
+
+            <p className="text-sm mb-2">{label}</p>
+
+            <div
+              className="h-24 border flex items-center justify-center cursor-pointer"
+              onClick={() => handleFileSelect(key)}
+            >
+
+              {uploading[key] ? (
+                "Uploading..."
+              ) : uploadedFiles[key] ? (
+                <div className="relative w-full h-full">
+
+                  {key === "audio" ? (
+                    <div className="flex items-center justify-center h-full">
+                      <Icon />
+                    </div>
+                  ) : (
+                    <img
+                      src={uploadedFiles[key] ? `http://localhost:3001${uploadedFiles[key]}` : ''}
+                      alt={label}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        console.error('Image failed to load:', uploadedFiles[key]);
+                        e.currentTarget.style.display = 'none';
+                      }}
+                      onLoad={() => {
+                        console.log('Image loaded successfully:', uploadedFiles[key]);
+                      }}
+                    />
+                  )}
+
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      removeFile(key);
+                    }}
+                    className="absolute top-1 right-1"
+                  >
+                    <X size={14} />
+                  </button>
+
+                </div>
+              ) : (
+                <Icon />
+              )}
+
             </div>
+
+            <input
+              ref={
+                key === "avatar"
+                  ? avatarInputRef
+                  : key === "audio"
+                  ? audioInputRef
+                  : key === "cursor"
+                  ? cursorInputRef
+                  : backgroundInputRef
+              }
+              type="file"
+              accept={{
+                avatar: 'image/*',
+                audio: 'audio/*',
+                cursor: 'image/*,.cur',
+                background: 'image/*,video/*'
+              }[key]}
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) handleFileUpload(key, file);
+              }}
+            />
+
           </div>
         ))}
       </div>
@@ -204,8 +376,8 @@ export default function Customize() {
               className="w-full bg-input border border-border rounded-lg px-3 py-2 text-sm"
             >
               <option value="none">None</option>
-              <option value="rain">Rain</option>
               <option value="particles">Particles</option>
+              <option value="rain">Rain</option>
               <option value="snow">Snow</option>
             </select>
           </div>
